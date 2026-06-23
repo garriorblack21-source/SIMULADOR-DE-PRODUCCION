@@ -1,0 +1,351 @@
+html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador Microeconómico de Producción Avícola</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f6;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 5px;
+        }
+        h2 {
+            text-align: center;
+            color: #7f8c8d;
+            font-size: 1.1em;
+            margin-bottom: 20px;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+            position: relative;
+        }
+        .controls {
+            flex: 1;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            min-width: 300px;
+            max-width: 350px;
+        }
+        .controls h3 {
+            margin-top: 0;
+            color: #2980b9;
+            border-bottom: 2px solid #ecf0f1;
+            padding-bottom: 10px;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        .chart-container {
+            flex: 3;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+        }
+        .results {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e8f4f8;
+            border-left: 4px solid #3498db;
+            border-radius: 4px;
+        }
+        /* Draggable Boxes CSS */
+        .draggable {
+            position: absolute;
+            width: 250px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 1px solid #bdc3c7;
+            border-top: 4px solid #2ecc71;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            border-radius: 6px;
+            cursor: move;
+            z-index: 10;
+            padding: 10px;
+            font-size: 0.85em;
+        }
+        .draggable.box-stage { border-top-color: #f1c40f; top: 50px; left: 50px; }
+        .draggable.box-mt { border-top-color: #e74c3c; top: 250px; left: 50px; }
+        .draggable.box-noe { border-top-color: #9b59b6; top: 450px; left: 50px; }
+        
+        .draggable h4 {
+            margin: 0 0 8px 0;
+            color: #2c3e50;
+            pointer-events: none;
+        }
+        .draggable p {
+            margin: 0;
+            line-height: 1.4;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Simulador Microeconómico de Producción Avícola</h1>
+    <h2>Análisis de Óptimos en Pollos Cobb 500 bajo sistema intensivo</h2>
+
+    <div class="container" id="mainContainer">
+        
+        <div class="controls">
+            <h3>Parámetros del Mercado</h3>
+            <div class="input-group">
+                <label>Precio del Alimento (Pa) - $/kg</label>
+                <input type="number" id="valPa" value="8.75" step="0.5" oninput="updateModel()">
+            </div>
+            <div class="input-group">
+                <label>Precio del Pollo Vivo (Pp) - $/kg</label>
+                <input type="number" id="valPp" value="45.00" step="1" oninput="updateModel()">
+            </div>
+            
+            <h3>Función de Producción: P = β₀ + β₁a + β₂a²</h3>
+            <div class="input-group">
+                <label>Intersección (β₀)</label>
+                <input type="number" id="valB0" value="0.0463" step="0.01" oninput="updateModel()">
+            </div>
+            <div class="input-group">
+                <label>Coeficiente lineal (β₁)</label>
+                <input type="number" id="valB1" value="0.6587" step="0.01" oninput="updateModel()">
+            </div>
+            <div class="input-group">
+                <label>Coeficiente cuadrático (β₂)</label>
+                <input type="number" id="valB2" value="-0.0330" step="0.001" oninput="updateModel()">
+            </div>
+
+            <div class="results" id="resultsBox">
+                </div>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="productionChart"></canvas>
+            
+            <div class="draggable box-stage" id="drag1">
+                <h4>Etapas de Producción</h4>
+                <p><strong>Etapa I:</strong> PMg > PMe. Rendimientos marginales crecientes. <br>
+                <strong>Etapa II:</strong> PMe > PMg > 0. Rendimientos decrecientes pero positivos. <strong>¡Zona de decisión racional!</strong><br>
+                <strong>Etapa III:</strong> PMg < 0. El producto total disminuye (pérdida de peso).</p>
+            </div>
+
+            <div class="draggable box-mt" id="drag2">
+                <h4>Máximo Técnico (MT)</h4>
+                <p>Ocurre cuando el <strong>PMg = 0</strong>. Es el punto donde el pollo alcanza su peso máximo físico (Producto Total máximo). Más allá de este punto, añadir más alimento causa pérdida de peso.</p>
+            </div>
+
+            <div class="draggable box-noe" id="drag3">
+                <h4>Nivel Óptimo Económico (NOE)</h4>
+                <p>Ocurre cuando <strong>PMg = Pa / Pp</strong>. Es el punto de máxima ganancia monetaria. Indica el momento exacto para vender el pollo. El avicultor no debe esperar al peso máximo físico si el costo marginal del alimento supera al ingreso marginal.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let prodChart;
+
+        function updateModel() {
+            // Leer valores de los inputs
+            const Pa = parseFloat(document.getElementById('valPa').value);
+            const Pp = parseFloat(document.getElementById('valPp').value);
+            const B0 = parseFloat(document.getElementById('valB0').value);
+            const B1 = parseFloat(document.getElementById('valB1').value);
+            const B2 = parseFloat(document.getElementById('valB2').value);
+
+            // Relación de precios
+            const relacionPrecios = Pa / Pp;
+
+            // Cálculos Clave
+            // 1. Máximo Técnico (MT): PMg = 0 -> B1 + 2*B2*a = 0 -> a = -B1 / (2*B2)
+            let a_MT = -B1 / (2 * B2);
+            let pt_MT = B0 + B1 * a_MT + B2 * Math.pow(a_MT, 2);
+
+            // 2. Nivel Óptimo Económico (NOE): PMg = Pa/Pp -> B1 + 2*B2*a = Pa/Pp -> a = (Pa/Pp - B1) / (2*B2)
+            let a_NOE = (relacionPrecios - B1) / (2 * B2);
+            let pt_NOE = a_NOE > 0 ? (B0 + B1 * a_NOE + B2 * Math.pow(a_NOE, 2)) : 0;
+
+            // 3. Nivel Óptimo Técnico Clásico (NOT): PMg = PMe 
+            // B1 + 2*B2*a = B0/a + B1 + B2*a -> B2*a = B0/a -> a^2 = B0/B2
+            let a_NOT_text = "No existe en > 0";
+            let a_NOT = null;
+            if ((B0 / B2) > 0) {
+                a_NOT = Math.sqrt(B0 / B2);
+                a_NOT_text = a_NOT.toFixed(2) + " kg";
+            } else if (B0 === 0) {
+                a_NOT = 0.01; // Tiende a cero
+                a_NOT_text = "Tiende a 0 kg";
+            }
+
+            // Actualizar cuadro de resultados
+            let htmlRes = `
+                <strong>Resultados Calculados:</strong><br><br>
+                <strong>Relación Pa/Pp:</strong> ${relacionPrecios.toFixed(4)}<br>
+                <strong>MT (Máximo Peso):</strong> ${a_MT > 0 ? a_MT.toFixed(2) : 'N/A'} kg de alimento -> Peso: ${a_MT > 0 ? pt_MT.toFixed(2) : 'N/A'} kg<br>
+                <strong>NOE (Máx. Ganancia):</strong> ${a_NOE > 0 ? a_NOE.toFixed(2) : 'N/A'} kg de alimento -> Peso: ${a_NOE > 0 ? pt_NOE.toFixed(2) : 'N/A'} kg<br>
+                <strong>NOT (Máx. PMe):</strong> ${a_NOT_text}
+            `;
+            document.getElementById('resultsBox').innerHTML = htmlRes;
+
+            // Generar datos para el gráfico
+            let labels = [];
+            let dataPT = [];
+            let dataPMe = [];
+            let dataPMg = [];
+            let dataRelPrecio = [];
+            
+            let max_a = a_MT > 0 ? a_MT * 1.5 : 15; // Limite del eje X
+            
+            for (let a = 0.25; a <= max_a; a += 0.25) {
+                labels.push(a.toFixed(2));
+                
+                let pt = B0 + B1 * a + B2 * Math.pow(a, 2);
+                let pme = pt / a;
+                let pmg = B1 + 2 * B2 * a;
+                
+                dataPT.push(pt);
+                dataPMe.push(pme);
+                dataPMg.push(pmg);
+                dataRelPrecio.push(relacionPrecios);
+            }
+
+            // Dibujar el Gráfico
+            if(prodChart) { prodChart.destroy(); }
+            
+            const ctx = document.getElementById('productionChart').getContext('2d');
+            prodChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'Producto Total (PT)',
+                            data: dataPT,
+                            borderColor: '#2980b9',
+                            backgroundColor: 'rgba(41, 128, 185, 0.1)',
+                            yAxisID: 'yPT',
+                            tension: 0.4,
+                            fill: true
+                        },
+                        {
+                            label: 'Producto Medio (PMe)',
+                            data: dataPMe,
+                            borderColor: '#f39c12',
+                            borderDash: [5, 5],
+                            yAxisID: 'yMarginal',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Producto Marginal (PMg)',
+                            data: dataPMg,
+                            borderColor: '#e74c3c',
+                            yAxisID: 'yMarginal',
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Relación Precios (Pa/Pp)',
+                            data: dataRelPrecio,
+                            borderColor: '#9b59b6',
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            yAxisID: 'yMarginal',
+                            borderDash: [2, 2]
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        tooltip: { mode: 'index', intersect: false },
+                        annotation: { /* Aquí se podrían añadir líneas verticales con un plugin extra, pero lo mantenemos simple */ }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Insumo Variable: Alimento (kg)', font: {weight: 'bold'} }
+                        },
+                        yPT: {
+                            type: 'linear',
+                            display: true,
+                            position: 'left',
+                            title: { display: true, text: 'Peso del Pollo (kg)', color: '#2980b9', font: {weight: 'bold'} }
+                        },
+                        yMarginal: {
+                            type: 'linear',
+                            display: true,
+                            position: 'right',
+                            title: { display: true, text: 'PMe / PMg / Relación de Precios', color: '#e74c3c', font: {weight: 'bold'} },
+                            grid: { drawOnChartArea: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- Lógica para arrastrar los cuadros (Draggable) ---
+        function makeDraggable(elmnt) {
+            var pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            elmnt.onmousedown = dragMouseDown;
+
+            function dragMouseDown(e) {
+                e = e || window.event;
+                e.preventDefault();
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                document.onmouseup = closeDragElement;
+                document.onmousemove = elementDrag;
+                // Traer al frente al hacer clic
+                document.querySelectorAll('.draggable').forEach(el => el.style.zIndex = 10);
+                elmnt.style.zIndex = 100;
+            }
+
+            function elementDrag(e) {
+                e = e || window.event;
+                e.preventDefault();
+                pos1 = pos3 - e.clientX;
+                pos2 = pos4 - e.clientY;
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                elmnt.style.top = (elmnt.offsetTop - pos2) + "px";
+                elmnt.style.left = (elmnt.offsetLeft - pos1) + "px";
+            }
+
+            function closeDragElement() {
+                document.onmouseup = null;
+                document.onmousemove = null;
+            }
+        }
+
+        // Inicializar Draggables
+        makeDraggable(document.getElementById("drag1"));
+        makeDraggable(document.getElementById("drag2"));
+        makeDraggable(document.getElementById("drag3"));
+
+        // Inicializar Gráfico
+        window.onload = updateModel;
+    </script>
+</body>
+</html>
